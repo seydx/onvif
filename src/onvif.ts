@@ -10,7 +10,7 @@ import type { GetDeviceInformationResponse, GetSystemDateAndTimeResponse } from 
 import type { Capabilities, DateTime, Profile } from './interfaces/onvif.js'
 import { Media } from './media.js'
 import { PTZ } from './ptz.js'
-import { linerase } from './utils/xml.js'
+import { linerase, OnvifResponseError } from './utils/xml.js'
 
 /**
  * Cam constructor options
@@ -348,27 +348,24 @@ export class Onvif extends EventEmitter {
     // authenticated getSystemDateAndTime. So for these devices we need to do an authenticated getSystemDateAndTime.
     // As 'timeShift' is not set, the local clock MUST be set to the correct time AND the NVT/Camera MUST be set
     // to the correct time if the camera implements Replay Attack Protection (e.g. Axis)
-    const [data, xml] = await this.request<{ getSystemDateAndTimeResponse: GetSystemDateAndTimeResponse }>({
-      // Try the Unauthenticated Request first. Do not use this._envelopeHeader() as we don't have timeShift yet.
-      raw: true,
-      body:
-        '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope">' +
-        '<s:Body xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">' +
-        '<GetSystemDateAndTime xmlns="http://www.onvif.org/ver10/device/wsdl"/>' +
-        '</s:Body>' +
-        '</s:Envelope>'
-    })
     try {
+      const [data] = await this.request<{ getSystemDateAndTimeResponse: GetSystemDateAndTimeResponse }>({
+        // Try the Unauthenticated Request first. Do not use this._envelopeHeader() as we don't have timeShift yet.
+        raw: true,
+        body:
+          '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope">' +
+          '<s:Body xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">' +
+          '<GetSystemDateAndTime xmlns="http://www.onvif.org/ver10/device/wsdl"/>' +
+          '</s:Body>' +
+          '</s:Envelope>'
+      })
       return this.setupSystemDateAndTime(data.getSystemDateAndTimeResponse)
     } catch (error) {
-      if (xml?.toLowerCase().includes('sender not authorized')) {
-        // Try again with a Username and Password
-        const [data] = await this.request<{ getSystemDateAndTimeResponse: GetSystemDateAndTimeResponse }>({
-          body: '<GetSystemDateAndTime xmlns="http://www.onvif.org/ver10/device/wsdl"/>}'
-        })
-        return this.setupSystemDateAndTime(data.getSystemDateAndTimeResponse)
-      }
-      throw error
+      if (!(error instanceof OnvifResponseError) || !this.username || !this.password) throw error
+      const [data] = await this.request<{ getSystemDateAndTimeResponse: GetSystemDateAndTimeResponse }>({
+        body: '<GetSystemDateAndTime xmlns="http://www.onvif.org/ver10/device/wsdl"/>'
+      })
+      return this.setupSystemDateAndTime(data.getSystemDateAndTimeResponse)
     }
   }
   /**

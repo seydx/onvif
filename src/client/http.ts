@@ -1,6 +1,6 @@
 import type { ConnectionOptions } from 'node:tls'
 import { Agent, request } from 'undici'
-import { parseSOAPString } from '../utils/xml.js'
+import { OnvifResponseError, parseSOAPString } from '../utils/xml.js'
 
 export type HttpClientOptions = {
   hostname: string
@@ -39,6 +39,15 @@ function sameHostTarget(from: string, location: string | string[] | undefined): 
   } catch {
     return undefined
   }
+}
+
+async function faultReason(xml: string): Promise<string | undefined> {
+  try {
+    await parseSOAPString(xml)
+  } catch (error) {
+    if (error instanceof OnvifResponseError) return error.message
+  }
+  return undefined
 }
 
 export class HttpClient {
@@ -117,12 +126,17 @@ export class HttpClient {
       try {
         return await this.sendRequest<T>({ ...options, url: target }, true)
       } catch (error) {
-        throw new Error(`redirected to ${target}: ${error instanceof Error ? error.message : error}`, { cause: error })
+        if (error instanceof Error) error.message = `redirected to ${target}: ${error.message}`
+        throw error
       }
     }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw new Error(`HTTP error! status: ${response.statusCode}${location ? `, redirected to ${location}` : ''}`)
+      // ONVIF sends a sender fault like NotAuthorized as HTTP 400, its reason is the useful part
+      const fault = await faultReason(await response.body.text())
+      throw new OnvifResponseError(
+        `HTTP error! status: ${response.statusCode}${location ? `, redirected to ${location}` : ''}${fault ? `, ${fault}` : ''}`
+      )
     }
 
     const xml = await response.body.text()
