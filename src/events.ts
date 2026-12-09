@@ -671,7 +671,8 @@ export function categorizeEvent(topic: string): EventCategory {
   if (
     topicLower.includes('peopledetect') ||
     topicLower.includes('persondetect') ||
-    topicLower.includes('humandetect')
+    topicLower.includes('humandetect') ||
+    topicLower.includes('humanshapedetect')
   ) {
     return 'person'
   }
@@ -795,7 +796,7 @@ export function parseMotionEvent(message: NotificationMessage): MotionEventData 
   const data = payload?.data
   const source = payload?.source
 
-  let isMotion = false
+  let isMotion: boolean | undefined
   let videoSourceToken: string | undefined
   let rule: string | undefined
 
@@ -808,6 +809,11 @@ export function parseMotionEvent(message: NotificationMessage): MotionEventData 
         isMotion = item.value === true || item.value === 'true' || item.value === '1'
       }
     }
+  }
+
+  // rule events like LineDetector/Crossed or FieldDetector/ObjectsInside carry no motion state and must not end a motion
+  if (isMotion === undefined) {
+    return undefined
   }
 
   // Parse source simple items
