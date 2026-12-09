@@ -258,6 +258,8 @@ export interface MotionEventData {
   videoSourceToken?: string | undefined
   /** Rule name that triggered the event */
   rule?: string | undefined
+  /** Object classes the camera reports with the motion, e.g. Human or Animal */
+  classTypes?: string[] | undefined
   /** Timestamp of the event */
   timestamp?: Date | undefined
 }

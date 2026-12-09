@@ -654,6 +654,30 @@ export function parseEventTopic(topic: string): ParsedTopic {
   }
 }
 
+// tt:ObjectType and the older tt:ClassType values, including its Vehical spelling
+const CLASS_TYPE_CATEGORIES: Record<string, EventCategory> = {
+  human: 'person',
+  humanface: 'face',
+  face: 'face',
+  vehicle: 'vehicle',
+  vehical: 'vehicle',
+  bicycle: 'vehicle',
+  bike: 'vehicle',
+  motorcycle: 'vehicle',
+  motorbike: 'vehicle',
+  animal: 'animal',
+  licenseplate: 'license_plate'
+}
+
+/**
+ * Categorize an object class from a ClassTypes item, e.g. Human or Animal
+ *
+ * @param classType - One entry of the ClassTypes list
+ */
+export function categorizeClassType(classType: string): EventCategory | undefined {
+  return CLASS_TYPE_CATEGORIES[classType.toLowerCase()]
+}
+
 /**
  * Categorize an event based on its topic
  *
@@ -797,6 +821,7 @@ export function parseMotionEvent(message: NotificationMessage): MotionEventData 
   const source = payload?.source
 
   let isMotion: boolean | undefined
+  let classTypes: string[] | undefined
   let videoSourceToken: string | undefined
   let rule: string | undefined
 
@@ -807,6 +832,9 @@ export function parseMotionEvent(message: NotificationMessage): MotionEventData 
       const name = (item.name ?? '').toLowerCase()
       if (name === 'ismotion' || name === 'state') {
         isMotion = item.value === true || item.value === 'true' || item.value === '1'
+      }
+      if (name === 'classtypes') {
+        classTypes = String(item.value).split(/\s+/).filter(Boolean)
       }
     }
   }
@@ -839,6 +867,9 @@ export function parseMotionEvent(message: NotificationMessage): MotionEventData 
   }
   if (rule !== undefined) {
     result.rule = rule
+  }
+  if (classTypes !== undefined) {
+    result.classTypes = classTypes
   }
   if (payload?.utcTime) {
     result.timestamp = toDate(payload.utcTime)
